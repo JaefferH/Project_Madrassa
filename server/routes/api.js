@@ -7,7 +7,9 @@ const FinanceLedger = require('../models/FinanceLedger');
 const Attendance = require('../models/Attendance');
 const TeacherAttendance = require('../models/TeacherAttendance');
 const Grade = require('../models/Grade');
+const Admin = require('../models/Admin');
 const { sendTargetedNotification } = require('../utils/telegramBot');
+const nodemailer = require('nodemailer');
 
 // Helper: serialize a Mongoose doc so the frontend always gets the right 'id'
 // Also converts Maps (monthlyFees, monthlySalaries) to plain objects
@@ -37,6 +39,93 @@ const toJSON = (doc) => {
   if (!obj.id && obj._id) obj.id = obj._id.toString();
   return obj;
 };
+
+// --- Admins ---
+router.get('/admins', async (req, res) => {
+  try {
+    let admins = await Admin.find();
+    if (admins.length === 0) {
+      // Seed initial admin
+      const initialAdmin = new Admin({
+        id: 'admin_1', 
+        nationalId: 'MA001',
+        fullName: 'Master', 
+        fathersName: 'Admin',
+        phone: '+251 900 000 000', 
+        address: 'System Headquarters',
+        email: 'admin@madrasah.edu.et',
+        username: 'admin', 
+        password: 'admin123',
+        role: 'Admin' 
+      });
+      await initialAdmin.save();
+      admins = [initialAdmin];
+    }
+    res.json(admins.map(toJSON));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/admins/:id', async (req, res) => {
+  try {
+    let admin = await Admin.findOne({ id: req.params.id });
+    if (!admin) return res.status(404).json({ error: 'Admin not found.' });
+
+    const { _id, __v, ...body } = req.body;
+    Object.assign(admin, body);
+    await admin.save();
+    res.json(toJSON(admin));
+  } catch (err) {
+    console.error('PUT /admins/:id error:', err.message);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.delete('/admins/:id', async (req, res) => {
+  try {
+    await Admin.findOneAndDelete({ id: req.params.id });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /admins/:id error:', err.message);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// --- Auth ---
+router.post('/auth/forgot-password', async (req, res) => {
+  try {
+    const { username, targetEmail } = req.body; // e.g. targetEmail = jafferhussein@gmail.com
+    
+    // Find the admin
+    const admin = await Admin.findOne({ username });
+    if (!admin) {
+      return res.status(404).json({ error: 'Admin username not found.' });
+    }
+
+    // Set up nodemailer transporter
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.EMAIL_USER || 'placeholder@gmail.com',
+        pass: process.env.EMAIL_PASS || 'placeholder_app_password'
+      }
+    });
+
+    const mailOptions = {
+      from: process.env.EMAIL_USER || 'no-reply@madrasah.com',
+      to: targetEmail,
+      subject: 'Madrasah System - Admin Password Recovery',
+      text: `Hello ${admin.fullName},\n\nYour admin password for the Madrasah Management System is: ${admin.password}\n\nPlease keep this secure.\n\nThank you.`
+    };
+
+    await transporter.sendMail(mailOptions);
+    res.json({ success: true, message: 'Password sent to email successfully.' });
+  } catch (err) {
+    console.error('Forgot password error:', err.message);
+    res.status(500).json({ error: 'Failed to send email. Ensure EMAIL_USER and EMAIL_PASS are set in .env.' });
+  }
+});
 
 // --- Students ---
 router.get('/students', async (req, res) => {

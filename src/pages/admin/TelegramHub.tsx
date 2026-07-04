@@ -30,7 +30,7 @@ export default function TelegramHub() {
     setSending(true);
     try {
       const axios = (await import('axios')).default;
-      const API_URL = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000/api`;
+      const API_URL = import.meta.env.VITE_API_URL || '/api';
       await axios.post(`${API_URL}/notifications/send`, {
         targetType,
         targetId: targetType === 'course' ? targetId : undefined,

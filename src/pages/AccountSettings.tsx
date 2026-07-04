@@ -92,62 +92,67 @@ export default function AccountSettings() {
   const l = (key: keyof typeof label) => label[key][currentLanguage] ?? label[key]['en'];
 
   // ── Profile save handler ──────────────────────────────────────────────────
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileError('');
     setProfileSaved(false);
     if (!displayName.trim()) { setProfileError(l('fillName')); return; }
-    // Save to app store (display name & username)
-    updateUserProfile({ name: displayName.trim(), username: username.trim() || currentUser?.username });
-    // Save extended profile to data store
-    if (currentUser?.id) {
-      if (userRole === 'admin') {
-        updateAdmin(currentUser.id, {
-          fullName: fullName.trim() || displayName.trim(),
-          mothersName: mothersName.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          username: username.trim(),
-        });
-      } else {
-        updateTeacher({ 
-          ...fullProfile as any,
-          fullName: fullName.trim() || displayName.trim(),
-          mothersName: mothersName.trim(),
-          contact: phone.trim(),
-          address: address.trim(),
-          username: username.trim(),
-        });
+    try {
+      // Save to app store (display name & username)
+      updateUserProfile({ name: displayName.trim(), username: username.trim() || currentUser?.username });
+      // Save extended profile to data store (persisted to DB)
+      if (currentUser?.id) {
+        if (userRole === 'admin') {
+          await updateAdmin(currentUser.id, {
+            fullName: fullName.trim() || displayName.trim(),
+            mothersName: mothersName.trim(),
+            phone: phone.trim(),
+            address: address.trim(),
+            username: username.trim(),
+          });
+        } else {
+          await updateTeacher({ 
+            ...fullProfile as any,
+            fullName: fullName.trim() || displayName.trim(),
+            mothersName: mothersName.trim(),
+            contact: phone.trim(),
+            address: address.trim(),
+            username: username.trim(),
+          });
+        }
       }
+      setProfileSaved(true);
+      setTimeout(() => setProfileSaved(false), 3500);
+    } catch (err: any) {
+      setProfileError('Failed to save: ' + (err?.response?.data?.error || err.message || 'Unknown error'));
     }
-    setProfileSaved(true);
-    setTimeout(() => setProfileSaved(false), 3500);
   };
 
   // ── Password save handler ─────────────────────────────────────────────────
-  const handleUpdatePassword = (e: React.FormEvent) => {
+  const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setSecurityError('');
     setSecuritySaved(false);
     if (currentPass !== userPassword) { setSecurityError(l('wrongCurrentPass')); return; }
     if (newPass.length < 6) { setSecurityError(l('passMinLength')); return; }
     if (newPass !== confirmPass) { setSecurityError(l('passMismatch')); return; }
-    
-    // Save to local store for offline use
-    updatePassword(newPass);
-    
-    // Actually save to backend DB
-    if (currentUser?.id) {
-      if (userRole === 'admin' && fullProfile) {
-        updateAdmin(currentUser.id, { ...fullProfile, password: newPass } as any);
-      } else if (fullProfile) {
-        updateTeacher({ ...fullProfile as any, password: newPass });
+    try {
+      // Persist new password to backend DB first
+      if (currentUser?.id) {
+        if (userRole === 'admin') {
+          await updateAdmin(currentUser.id, { password: newPass } as any);
+        } else if (fullProfile) {
+          await updateTeacher({ ...fullProfile as any, password: newPass });
+        }
       }
+      // Only update local session password AFTER DB confirms success
+      updatePassword(newPass);
+      setCurrentPass(''); setNewPass(''); setConfirmPass('');
+      setSecuritySaved(true);
+      setTimeout(() => setSecuritySaved(false), 3500);
+    } catch (err: any) {
+      setSecurityError('Failed to update password: ' + (err?.response?.data?.error || err.message || 'Unknown error'));
     }
-
-    setCurrentPass(''); setNewPass(''); setConfirmPass('');
-    setSecuritySaved(true);
-    setTimeout(() => setSecuritySaved(false), 3500);
   };
 
   const RoleIcon = userRole === 'admin' ? Shield : UserCog;

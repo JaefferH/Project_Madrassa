@@ -71,7 +71,8 @@ export const useAppStore = create<AppState>()(
         rtlMode: lang === 'ar' 
       }),
       login: (username, password) => {
-        const { teachers, admins } = useDataStore.getState();
+        const { teachers, admins, dataLoaded } = useDataStore.getState();
+        if (!dataLoaded) return false; // Still fetching from DB, block login
         
         const admin = admins.find(a => a.username === username);
         if (admin && password && ((admin.password && password === admin.password) || (!admin.password && password.length >= 6))) {

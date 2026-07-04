@@ -2,15 +2,90 @@ import { useState } from 'react';
 import { useDataStore } from '../../store/useDataStore';
 import { useAppStore } from '../../store/useAppStore';
 import { t } from '../../lib/translations';
-import { Users, UserCog, BookOpen, Wallet, Activity, TrendingUp, Phone, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { Users, UserCog, BookOpen, Wallet, Activity, TrendingUp, Phone, CheckCircle2, XCircle, Clock, Download } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const CARD = 'bg-[#042f22]/90 backdrop-blur-xl border border-[#d4af37]/20 rounded-xl p-6';
 
 export default function AdminDashboard() {
-  const { students, teachers, courses, attendance } = useDataStore();
+  const { students, teachers, courses, attendance, teacherAttendance, grades, transactions } = useDataStore();
   const { currentLanguage } = useAppStore();
   const [attendanceFilter, setAttendanceFilter] = useState<'all' | 'Present' | 'Absent' | 'Permission'>('all');
+
+  const handleExportAll = () => {
+    const confirmText = window.prompt('Are you sure you want to export all data? Type "I am sure" to confirm.');
+    if (confirmText?.trim().toLowerCase() !== 'i am sure') {
+      alert('Export cancelled.');
+      return;
+    }
+
+    const wb = XLSX.utils.book_new();
+
+    const flattenStudents = students.map(s => ({
+      ID: s.id,
+      'Registration Number': s.registrationNumber,
+      'Full Name': s.fullName,
+      'Father Name': s.fathersName,
+      'Mother Name': s.mothersName || '',
+      Phone: s.phone,
+      Address: s.address,
+      'Total Fee': s.totalFee,
+      'Amount Paid': s.amountPaid,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenStudents), 'Students');
+
+    const flattenTeachers = teachers.map(t => ({
+      ID: t.id,
+      'National ID': t.nationalId,
+      'Full Name': t.fullName,
+      Username: t.username,
+      'Father Name': t.fathersName,
+      'Mother Name': t.mothersName || '',
+      Contact: t.contact,
+      'Base Salary': t.baseSalary,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenTeachers), 'Teachers');
+
+    const flattenCourses = courses.map(c => ({
+      ID: c.id,
+      Name: c.name,
+      Schedule: c.schedule,
+      Classroom: c.classroom,
+      Term: c.term,
+      'Teacher ID': c.teacherId || '',
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenCourses), 'Courses');
+
+    const flattenFinance = transactions.map(f => ({
+      ID: f.id,
+      Date: f.date,
+      Type: f.type,
+      Category: f.category,
+      Amount: f.amount,
+      Description: f.description,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenFinance), 'Finance Ledger');
+
+    const flattenAttendance = attendance.map(a => ({
+      ID: a.id,
+      Date: a.date,
+      'Student ID': a.studentId,
+      'Course ID': a.courseId,
+      Status: a.status,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenAttendance), 'Student Attendance');
+
+    const flattenTeacherAttendance = teacherAttendance.map(a => ({
+      ID: a.id,
+      Date: a.date,
+      'Teacher ID': a.teacherId,
+      Status: a.status,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenTeacherAttendance), 'Teacher Attendance');
+
+    XLSX.writeFile(wb, `Madrasah_Data_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
 
   const totalFeeDue = students.reduce((acc, s) => acc + s.totalFee, 0);
   const totalFeePaid = students.reduce((acc, s) => acc + s.amountPaid, 0);
@@ -74,6 +149,17 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6">
+      {/* ── Header ── */}
+      <div className="flex justify-end">
+        <button
+          onClick={handleExportAll}
+          className="flex items-center gap-2 bg-[#d4af37] text-[#042f22] px-4 py-2 rounded-lg font-bold hover:bg-[#b08d28] transition-colors shadow-lg"
+        >
+          <Download size={18} />
+          Export All Data
+        </button>
+      </div>
+
       {/* ── KPI Stats ── */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {stats.map((stat, index) => {

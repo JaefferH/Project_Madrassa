@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Shield, Users, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useAppStore, Role } from '../store/useAppStore';
@@ -8,16 +9,43 @@ import ScripturalQuote from '../components/ScripturalQuote';
 
 export default function Authentication() {
   const { setScreen, login, currentLanguage, rtlMode } = useAppStore();
+  const { dataLoaded } = useDataStore();
   const [selectedRole, setSelectedRole] = useState<Role>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
 
-
+  const handleForgotPassword = async () => {
+    if (!username) {
+      setError(currentLanguage === 'ar' ? 'الرجاء إدخال اسم المستخدم أولاً.' : currentLanguage === 'am' ? 'እባክዎ መጀመሪያ የተጠቃሚ ስምዎን ያስገቡ።' : 'Please enter your username first.');
+      return;
+    }
+    setIsResetting(true);
+    setResetMessage('');
+    setError('');
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || '/api';
+      const res = await axios.post(`${API_URL}/auth/forgot-password`, {
+        username,
+        targetEmail: 'jafferhussein@gmail.com'
+      });
+      setResetMessage(res.data.message || 'Password sent to jafferhussein@gmail.com');
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Failed to send password recovery email. Check .env config.');
+    } finally {
+      setIsResetting(false);
+    }
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!dataLoaded) {
+      setError('System is loading data from server, please wait...');
+      return;
+    }
 
     const success = login(username, password);
     if (!success) {
@@ -117,9 +145,33 @@ export default function Authentication() {
                   placeholder={t('password', currentLanguage)}
                   dir={rtlMode ? 'rtl' : 'ltr'}
                 />
+                {selectedRole === 'admin' && (
+                  <div className="flex justify-end mt-2">
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      disabled={isResetting}
+                      className="text-sm text-[#d4af37] hover:text-[#e0c25c] transition-colors"
+                    >
+                      {isResetting ? 'Sending...' : 'Forgot Password?'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <AnimatePresence>
+                {resetMessage && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0, y: -10 }}
+                    animate={{ opacity: 1, height: 'auto', y: 0 }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <p className="text-emerald-400 text-sm text-center bg-emerald-400/10 p-4 rounded-xl border border-emerald-400/20 mt-2">
+                      {resetMessage}
+                    </p>
+                  </motion.div>
+                )}
                 {error && (
                   <motion.div
                     initial={{ opacity: 0, height: 0, y: -10 }}

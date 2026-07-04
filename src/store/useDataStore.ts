@@ -1,11 +1,10 @@
 import { create } from 'zustand';
 import axios from 'axios';
 import {
-  initialAdmins,
   Student, Teacher, Course, Payment, Salary, Attendance, Grade, TeacherAttendance, AcademicTerm, SystemAdmin, FinancialTransaction
 } from '../lib/sampleData';
 
-const API_URL = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000/api`;
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 interface DataState {
   students: Student[];
@@ -18,6 +17,7 @@ interface DataState {
   teacherAttendance: TeacherAttendance[];
   grades: Grade[];
   transactions: FinancialTransaction[];
+  dataLoaded: boolean;
 
   fetchInitialData: () => Promise<void>;
 
@@ -33,8 +33,8 @@ interface DataState {
 
   // Admin Actions
   addAdmin: (admin: SystemAdmin) => void;
-  updateAdmin: (id: string, updates: Partial<SystemAdmin>) => void;
-  deleteAdmin: (id: string) => void;
+  updateAdmin: (id: string, updates: Partial<SystemAdmin>) => Promise<void>;
+  deleteAdmin: (id: string) => Promise<void>;
 
   // Course Actions
   addCourse: (course: Course) => Promise<void>;
@@ -80,7 +80,7 @@ interface DataState {
 export const useDataStore = create<DataState>()((set) => ({
   students: [],
   teachers: [],
-  admins: initialAdmins,
+  admins: [],
   courses: [],
   payments: [],
   salaries: [],
@@ -88,10 +88,12 @@ export const useDataStore = create<DataState>()((set) => ({
   teacherAttendance: [],
   grades: [],
   transactions: [],
+  dataLoaded: false,
 
   fetchInitialData: async () => {
     try {
-      const [studentsRes, teachersRes, financeRes, coursesRes, attRes, tAttRes, gradesRes] = await Promise.all([
+      const [adminsRes, studentsRes, teachersRes, financeRes, coursesRes, attRes, tAttRes, gradesRes] = await Promise.all([
+        axios.get(`${API_URL}/admins`),
         axios.get(`${API_URL}/students`),
         axios.get(`${API_URL}/teachers`),
         axios.get(`${API_URL}/finance`),
@@ -100,7 +102,13 @@ export const useDataStore = create<DataState>()((set) => ({
         axios.get(`${API_URL}/teacher-attendance`),
         axios.get(`${API_URL}/grades`),
       ]);
+      // If DB has no admins yet, use the default one so login is never blocked
+      const adminsData = adminsRes.data.length > 0 ? adminsRes.data : [
+        { id: 'admin_1', nationalId: 'MA001', fullName: 'Master Admin', fathersName: 'Admin',
+          phone: '', address: '', email: '', username: 'admin', password: 'admin123', role: 'Admin' }
+      ];
       set({
+        admins: adminsData,
         students: studentsRes.data,
         teachers: teachersRes.data,
         transactions: financeRes.data,
@@ -108,9 +116,11 @@ export const useDataStore = create<DataState>()((set) => ({
         attendance: attRes.data,
         teacherAttendance: tAttRes.data,
         grades: gradesRes.data,
+        dataLoaded: true,
       });
     } catch (error) {
-      console.error('Error fetching initial data:', error);
+      console.error('Error fetching initial data (backend may be offline):', error);
+      set({ dataLoaded: true }); // unblock login so UI can show error
     }
   },
 
@@ -175,10 +185,25 @@ export const useDataStore = create<DataState>()((set) => ({
   },
 
   addAdmin: (admin) => set((state) => ({ admins: [...state.admins, admin] })),
-  updateAdmin: (id, updates) => set((state) => ({
-    admins: state.admins.map((a) => a.id === id ? { ...a, ...updates } : a)
-  })),
-  deleteAdmin: (id) => set((state) => ({ admins: state.admins.filter((a) => a.id !== id) })),
+  updateAdmin: async (id, updates) => {
+    try {
+      const res = await axios.put(`${API_URL}/admins/${id}`, updates);
+      set((state) => ({
+        admins: state.admins.map((a) => a.id === id ? { ...a, ...res.data } : a)
+      }));
+    } catch (error: any) {
+      console.error('Error updating admin:', error?.response?.data || error.message);
+      throw error;
+    }
+  },
+  deleteAdmin: async (id) => {
+    try {
+      set((state) => ({ admins: state.admins.filter((a) => a.id !== id) }));
+      await axios.delete(`${API_URL}/admins/${id}`);
+    } catch (error: any) {
+      console.error('Error deleting admin:', error?.response?.data || error.message);
+    }
+  },
 
   addCourse: async (course) => {
     try {
